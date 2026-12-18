@@ -8,6 +8,8 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import java.io.File;
 import java.io.IOException;
@@ -366,6 +368,13 @@ public class MainActivity extends SDLActivity{
     private FrameLayout leftJoystick;
     private ImageView leftJoystickKnob;
     private View overlayView;
+    private boolean controlsHidden;
+    private final Handler overlayHandler = new Handler(Looper.getMainLooper());
+    private final Runnable hideToggleButton = () -> {
+        if (controlsHidden) {
+            buttonToggle.setVisibility(View.GONE);
+        }
+    };
 
     // Function to set up the controller overlay (inflate layout and initialize buttons)
     private void setupControllerOverlay() {
@@ -435,31 +444,37 @@ public class MainActivity extends SDLActivity{
 
         setupLookAround(rightScreenArea);
 
-        setupToggleButton(buttonToggle,buttonGroup);
+        setupToggleButton(buttonToggle, buttonGroup);
 
+        // When controls are hidden, any screen touch reveals the eye temporarily.
+        overlayView.setOnTouchListener((v, event) -> {
+            if (controlsHidden && event.getAction() == MotionEvent.ACTION_DOWN) {
+                showToggleButtonTemporarily();
+            }
+            return false;
+        });
     }
 
-    private void setupToggleButton(Button button, ViewGroup uiGroup){
-        boolean isHidden = preferences.getBoolean("controlsVisible", false); // Default to 'false' (visible)
-        uiGroup.setVisibility(isHidden ? View.INVISIBLE : View.VISIBLE); // Set the initial visibility based on the saved state
-        //if(isHidden){
-        //    detachController();
-        //}
-        button.setOnClickListener(new View.OnClickListener() {
-            boolean isHidden = false;
-            @Override
-            public void onClick(View v) {
-                if (isHidden) {
-                    uiGroup.setVisibility(View.VISIBLE); // Show UI elements
-                    //attachController();
-                } else {
-                    uiGroup.setVisibility(View.INVISIBLE); // Hide UI elements
-                    //detachController();
-                }
-                preferences.edit().putBoolean("controlsVisible", !isHidden).apply();
-                isHidden = !isHidden; // Toggle state
-            }
+    // Restore control visibility and handle eye button taps.
+    private void setupToggleButton(Button button, ViewGroup uiGroup) {
+        controlsHidden = preferences.getBoolean("controlsVisible", false);
+        uiGroup.setVisibility(controlsHidden ? View.INVISIBLE : View.VISIBLE);
+        button.setVisibility(controlsHidden ? View.GONE : View.VISIBLE);
+
+        button.setOnClickListener(v -> {
+            overlayHandler.removeCallbacks(hideToggleButton);
+            controlsHidden = !controlsHidden;
+            uiGroup.setVisibility(controlsHidden ? View.INVISIBLE : View.VISIBLE);
+            button.setVisibility(controlsHidden ? View.GONE : View.VISIBLE);
+            preferences.edit().putBoolean("controlsVisible", controlsHidden).apply();
         });
+    }
+
+    // Reveal the eye for three seconds after a screen touch.
+    private void showToggleButtonTemporarily() {
+        overlayHandler.removeCallbacks(hideToggleButton);
+        buttonToggle.setVisibility(View.VISIBLE);
+        overlayHandler.postDelayed(hideToggleButton, 3000);
     }
 
     // Function to set a touch listener for each button
